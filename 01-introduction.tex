@@ -12,26 +12,28 @@ price feeds, and liquidity alerts, through off-chain communication to support mo
 
 All the aforementioned use cases require a dedicated communication channel with several common characteristics.
 
-First and foremost, to accommodate the decentralized nature of blockchain ecosystems, the communication system should itself be decentralized.
+First, to accommodate the decentralized nature of blockchain ecosystems, the communication system should itself be decentralized.
 In contrast to centralized communication architectures, trust should not depend on a single trusted entity.
 Receivers should be able to independently verify that a received event originates from an authorized sender.
-To this end, the blockchain can serve as a shared registry of topic configurations and authorized senders, while digital signatures allow receivers to verify the authenticity of received events.
+To this end, the blockchain can serve as shared registry of topic configurations and authorized senders, while digital signatures allow receivers to verify the authenticity of received events.
 
-Secondly, the use-cases have in common that they require a single, or a few entities, sending an event to multiple.
+Second, each case depics a single, or a few entities, sending an event to multiple.
 In addition to that, the data sent, comes from observing the ecosystem, or the blockchain itself, thus there is no sensitive data.
 
-Lastly, events should be disseminated promptly, and the nodes should never miss an event because of unexpected downtime, as they could be a crucial factor for a node to determine its decisions.
+Finally, the communication channel should be lightweight, imposing minimal bandwidth overhead on the underlying network. 
+Its traffic should not interfere with the timely dissemination of blocks over the blockchain's own communication channel.
 
-Taking the aforementioned requirements into consideration, we introduce \system, a decentralized Peer-to-Peer (P2P) publish/subscribe system that leverages the blockchain for topic administration and publisher authorization.
-Event dissemination is carried out by the participating peers, while a separate set of dedicated replication servers, assumed to be operated by Stake Pool Operators (SPOs), provides persistent event storage and enables the recovery of missed events.
-Our design and implementation focus on the Cardano ecosystem, thus, the terminology in the rest of the paper will be of the context of Cardano.
+Taking the aforementioned requirements into consideration, we introduce \system, a decentralized, topic-based peer-to-peer (P2P) publish/subscribe system that leverages the blockchain for topic administration and publisher authorization.
+Event dissemination is carried out by the participating peers, while a separate set of dedicated replication servers, assumed to be operated by Stake Pool Operators (SPOs), provides event persistence and enables the recovery of missed events.
 
 The contributions of this paper are threefold:
 \begin{enumerate}[itemsep=6pt]
     \item We present the design and architecture of \system, detailing the key design decisions and explaining how they address the identified system requirements.
     \item We evaluate the proposed design through simulations, investigating its behavior and performance under different configurations.
-    \item We implement an end-to-end client of \system, and and deploy it in a testbed to evaluate its performance under realistic workloads and failure scenarios.
+    \item We implement an end-to-end prototype of \system and deploy it in a multi-region testbed to evaluate its performance under realistic workloads and failure scenarios.
 \end{enumerate}
+
+Although the proposed architecture is not specific to a particular blockchain, we focus on the Cardano ecosystem, which guides our implementation and the configuration of our evaluation environments, as discussed in~\secref{sec:evaluation}.
 
 The rest of this paper is structured as follows.
 \secref{sec:system-model} introduces the system model and the assumptions underlying our design.

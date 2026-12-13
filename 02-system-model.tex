@@ -1,10 +1,13 @@
 \section{System Model}
 \label{sec:system-model}
 
-We consider $N$ nodes that communicate over a routed network using each peer's advertised host and port.
-Each node has a persistent Ed25519 key pair, from which a node identifier is derived by applying SHA-256 to encode the public key.
+We consider $N$ pub/sub nodes that communicate over a routed network using each peer's advertised host and port.
+Each pub/sub node has a persistent Ed25519 key pair, from which a node identifier is derived by applying SHA-256 to encode the public key.
 The key pair is also used to sign events, allowing receivers to verify their authenticity.
-Cardano operations, including topic administration, are authorized separately by Ed25519 Cardano payment keys. 
+Each replication server has its own Cardano Ed25519 payment key pair.
+Its 256-bit server identifier is the SHA-256 hash of the encoded verification key; the server uses the matching signing key to authenticate requests to other replication servers.
+The prototype uses that same payment identity to submit the server's on-chain registration. A publisher uses its own Cardano payment identity to create and own a topic; its distinct pub/sub event-signing identity is recorded as an authorized publisher of that topic.
+These identities do not require a separate Cardano network node per application process; several processes may query and submit through the same synchronized Cardano node.
 
 We design and implement our pub/sub architecture following the principles in~\cite{FacesOfPubSub}.
 Specifically, our architecture facilitates event exchange between publishers and subscribers, enabling decoupling along three dimensions:

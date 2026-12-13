@@ -43,6 +43,8 @@ Building the event dissemination overlay is a three-faceted process.
 We address it by deploying three distinct gossiping protocols, organized into three layers: Peer Sampling, Discovery, and Dissemination, depicted as three layers in \figref{fig:dissemination_layers}.
 Each node maintains, separately per layer, a list of links to other nodes, collectively known as its view of the network.
 The three layers operate in a cooperative manner, with lower layers providing links to higher layers to improve their views.
+A node may subscribe to several topics simultaneously. It maintains one topic-independent Peer Sampling view and one Discovery view shared across its subscriptions, while the Dissemination layer maintains a separate overlay for each subscribed topic.
+Peer descriptors may occur in several topic views; Dissemination gossip exchanges and event forwarding use the topic identifier to select the relevant overlay.
 
 \subsubsection{Peer Sampling Layer}
 \label{subsubsec:peer-sampling-layer}
@@ -62,6 +64,7 @@ As shown in~\cite{Cyclon}, Cyclon exhibits extreme robustness to node failures, 
 These properties render SecureCyclon a highly suitable substrate layer for our protocol, offering a reliable groundwork for the construction of the other two layers.
 
 The Peer Sampling layer provides the random peer samples to the Discovery layer directly above it.
+The same SecureCyclon view supplies samples for all of a node's subscriptions.
 
 \subsubsection{Discovery Layer}
 \label{ subsubsec:discovery-layer}
@@ -77,6 +80,8 @@ This allows us to define a global cyclic ordering of the $T$ topics, enumerated 
 Each node maintains links to topics at distances $b^0, b^1, b^2, \ldots$, in both clockwise and anticlockwise directions, without exceeding $T/2$.
 Parameter $b$ is called the routing base, with a typical value of $2$.
 These links, referred to as finger links, allow nodes to navigate towards their target topic in a logarithmic number of hops.
+For a node subscribed to $S$ topics, Discovery takes the union of the finger targets computed for each subscription. Thus, it maintains at most $O(\min\{T,S(1+\log_b T)\})$ distinct targets, with at most $c$ candidate descriptors per target.
+This bound concerns retained navigation links; the globally ordered topic index itself contains $T$ topic identifiers.
 
 To establish and maintain these links, we employ Vicinity~\cite{Vicinity}, a fully decentralized gossiping protocol that lets nodes self-organize from an arbitrarily connected initial overlay into a structured topology.
 Each node periodically exchanges a few links with a neighbor, using a selection function to improve its view.
@@ -117,6 +122,9 @@ While the random links are provided directly by the Navigation layer, the Dissem
 Each node gradually refines its view by acquiring nodes with the closest lower and higher IDs, in modulo arithmetic to preserve continuity.
 During gossip, nodes also consider random same-topic neighbors provided by the Navigation layer, increasing the likelihood of acquiring closer neighbors.
 This process ultimately results in a ring structure where all same-topic nodes are ordered according to their IDs.
+For each subscribed topic, a node selects up to one predecessor, one successor, and $r$ random same-topic neighbors, where $r=1$ in the lightweight configuration described above.
+Across $S$ subscriptions, this gives at most $S(2+r)$ logical forwarding links, independent of the total number of nodes and, for fixed $S$, of the total number of topics; a peer may occupy links in more than one topic overlay.
+The prototype also caches additional peer candidates for gossip and link repair, so this bound applies to selected forwarding links rather than all stored descriptors.
 
 %In the face of failures, the ring structure may be broken into a number of disconnected components.
 %Intuitively, the use of random links delivers a message to each component with very high probability, while the use of ring links guarantees that a message will traverse all nodes of a component, up to the very last one.
@@ -213,6 +221,9 @@ For further reading on mechanisms for verifying storage commitments and data ava
 We base our key-value storage overlay structure on two main observations.
 First, the number of replication servers is anticipated to be relatively limited, likely in the range of hundreds to thousands.
 Second, these servers are registered on-chain, providing global knowledge of membership, which comprises a relatively small and stable set of replication servers.
+In the current prototype, a server submits its initial registration through a signed client transaction, and the validator checks the operator signature on later updates and unregistration.
+The validator does not yet authenticate the creation of an arbitrary registration output at its script address.
+Thus, the prototype's registry reader assumes that participants do not inject forged registration outputs; enforcing this condition on-chain remains necessary before an adversarial deployment.
 We take into account these observations to adopt one-hop Distributed Hash Table (DHT), which has the following advantages:
 \begin{itemize}
   \item \textbf{Simplified Overlay Management}: Since every node knows all other nodes, handling joins, departures, and failure recovery is greatly simplified, removing the need for a complex routing infrastructure.
