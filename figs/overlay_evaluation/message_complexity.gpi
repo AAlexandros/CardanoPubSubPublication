@@ -1,0 +1,132 @@
+# Run from this directory: gnuplot message_complexity.gpi
+# Only the unsuffixed files here are from the no-churn experiment.
+load '../style.gpi'
+
+ring_prefix = 'message_number_dissemination_ring_n'
+files = system('dir /b message_number_dissemination_ring_n*.tsv')
+if (words(files) == 0) { print 'No no-churn ring message logs found'; exit error }
+
+event_count = 100
+array topic_sizes[words(files)]
+array ring_means[words(files)]
+array gossip_means[words(files)]
+case_count = 0
+max_topic = 0
+max_messages = 0
+
+set datafile separator "\t"
+set datafile commentschars '#'
+
+# Each row has an individual message count. The final cumulative value must
+# equal the sum of those counts; divide that total by the 100 publications.
+do for [i=1:words(files)] {
+    ring_file = word(files,i)
+    topic_text = substr(ring_file,strlen(ring_prefix)+1,strlen(ring_file)-4)
+    if (strstrt(topic_text,'_') == 0) {
+        topic = int(real(topic_text))
+        if (ring_file eq sprintf('%s%d.tsv',ring_prefix,topic)) {
+            gossip_file = sprintf('message_number_dissemination_gossipsub_n%d.tsv',topic)
+            if (strlen(system(sprintf('if exist "%s" echo yes',gossip_file))) == 0) {
+                print sprintf('Missing GossipSub log for topic size %d',topic)
+                exit error
+            }
+
+            # Ring: topic_messages, cumulative_dissemination_messages.
+            stats ring_file using 2 nooutput
+            if (STATS_columns != 3 || STATS_records == 0) { print sprintf('Unexpected columns in %s',ring_file); exit error }
+            ring_total = STATS_sum
+            stats ring_file using 3 nooutput
+            if (STATS_max != ring_total) { print sprintf('Cumulative count mismatch in %s',ring_file); exit error }
+            stats ring_file using 1 nooutput
+            if (STATS_max < 990000) { print sprintf('Last publication missing in %s',ring_file); exit error }
+
+            # GossipSub: mesh_messages + gossip_messages, cumulative total.
+            stats gossip_file using ($2+$3) nooutput
+            if (STATS_columns != 4 || STATS_records == 0) { print sprintf('Unexpected columns in %s',gossip_file); exit error }
+            gossip_total = STATS_sum
+            stats gossip_file using 4 nooutput
+            if (STATS_max != gossip_total) { print sprintf('Cumulative count mismatch in %s',gossip_file); exit error }
+            stats gossip_file using 1 nooutput
+            if (STATS_max < 990000) { print sprintf('Last publication missing in %s',gossip_file); exit error }
+
+            case_count = case_count+1
+            topic_sizes[case_count] = topic
+            ring_means[case_count] = ring_total/event_count
+            gossip_means[case_count] = gossip_total/event_count
+            if (topic > max_topic) { max_topic = topic }
+            if (ring_means[case_count] > max_messages) { max_messages = ring_means[case_count] }
+            if (gossip_means[case_count] > max_messages) { max_messages = gossip_means[case_count] }
+        }
+    }
+}
+if (case_count == 0) { print 'No exact no-churn message-log pairs found'; exit error }
+if (7*max_topic > max_messages) { max_messages = 7*max_topic }
+
+# A Gnuplot datablock keeps the calculated points in memory, without a helper file.
+set print $measurements
+do for [i=1:case_count] {
+    print sprintf("%d\t%.8f\t%.8f",topic_sizes[i],ring_means[i],gossip_means[i])
+}
+set print
+
+topic_label(n) = n < 1000 ? sprintf('%d',n) : sprintf('%d,%03d',int(n/1000),int(n)%1000)
+set xtics ('0' 0) font TICK_FONT
+do for [i=1:case_count] {
+    set xtics add (topic_label(topic_sizes[i]) topic_sizes[i])
+}
+
+# About six labelled divisions, adjusted if more topic sizes are added.
+raw_step = max_messages/6.0
+step_base = 10.0**floor(log10(raw_step))
+ratio = raw_step/step_base
+tic_step = (ratio <= 1 ? 1 : ratio <= 2 ? 2 : ratio <= 2.5 ? 2.5 : ratio <= 5 ? 5 : 10)*step_base
+
+set style line 1 lc rgb DARK_COLOR dt 2 lw 2.5
+set style line 2 lc rgb BLUE_COLOR dt 4 lw 2.5
+set style line 6 lc rgb DARK_COLOR pt 7 ps 1.1
+set style line 7 lc rgb BLUE_COLOR pt 5 ps 1.1
+
+if (!exists('message_output')) message_output = 'dissemination_message_complexity_no_churn.pdf'
+set terminal pdfcairo enhanced size 6.2,3.8 font FIG_FONT
+set output message_output
+set multiplot
+unset logscale
+set origin 0.05,0.20
+set size 0.92,0.77
+set lmargin 9
+set rmargin 1
+set tmargin 2
+set bmargin 3.5
+set title 'Dissemination message complexity' font TITLE_FONT
+set xlabel 'Topic size' font AXIS_FONT
+set ylabel 'Mean dissemination messages per event' font AXIS_FONT
+set xrange [0:1.05*max_topic]
+set yrange [0:1.08*max_messages]
+set ytics tic_step font TICK_FONT
+set format y '%.0s%c'
+set grid xtics ytics ls 5 back
+plot 2*x+1 with lines ls 1 notitle, \
+     7*x with lines ls 2 notitle, \
+     $measurements using 1:2 with points ls 6 notitle, \
+     $measurements using 1:3 with points ls 7 notitle
+
+# Four entries in two columns, below the axes like the other figures.
+unset title
+unset xlabel
+unset ylabel
+unset xtics
+unset ytics
+unset grid
+unset border
+set origin 0.06,0.005
+set size 0.88,0.16
+set xrange [0:1]
+set yrange [0:1]
+set key at graph 0.5,0.5 center horizontal maxrows 2 font LEGEND_FONT samplen 3 spacing 1.2
+plot 1/0 with lines ls 1 title 'Ring (theoretical)', \
+     1/0 with points ls 6 title 'Ring (experimental)', \
+     1/0 with lines ls 2 title 'GossipSub (theoretical)', \
+     1/0 with points ls 7 title 'GossipSub (experimental)'
+unset multiplot
+unset output
+print sprintf('Wrote %s for %d topic sizes',message_output,case_count)
