@@ -1,0 +1,19 @@
+# Shared typography and axes for the publication figures.
+FIG_FONT = ',10'
+TITLE_FONT = ',10'
+AXIS_FONT = ',9'
+TICK_FONT = ',8'
+LEGEND_FONT = ',12'
+
+DARK_COLOR = '#202020'
+BLUE_COLOR = '#20618a'
+RED_COLOR = '#a4432d'
+
+set encoding utf8
+set border 3 lw 0.9
+set tics out nomirror scale 0.45 font TICK_FONT
+set key off
+
+# Light lines used for the grid and reference levels.
+set style line 4 lc rgb '#aaaaaa' dt 3 lw 0.65
+set style line 5 lc rgb '#cecece' dt 1 lw 0.6
