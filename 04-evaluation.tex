@@ -1,8 +1,160 @@
-\section{Evaluation}
+
 \label{sec:evaluation}
+
+For the evaluation of our system, we perform a series of simulations in order to evaluate the pub/sub protocol convergence and dissemination speed,
+and we implement a client for real-life experiments.
+
+\section{Pub/Sub Network Simulations}
+\subsection{ Simulations}
+
+\subsection{Experimental Setup}
+
+We implemented and evaluated our protocols on the PeerNet Simulator~\cite{PeerNet}, a fork of the event-driven PeerSim Simulator~\cite{PeerSim}. 
+We use the cycle as the unit of time, defined as a period of 10~msec, during which each node initiates one gossip exchange for each layer.
+
+We model network delays using the Cardano latency dataset from BlockNetLat~\cite{BlockNetLat}, which combines WonderNetwork server measurements with the geographic distribution of Cardano stake pools to derive pairwise node latencies. 
+In the 262,144-node simulations, virtual node IDs are mapped modulo 5,000, so nodes reuse latency profiles from that matrix.
+
+All our experiments are conducted on networks of $N = 2^{18}$ (262,144) nodes, varying the number of topics across experiments. 
+Each node is randomly assigned to a single topic, with topic popularity following a Zipf distribution with exponent $\alpha = 0.5$, where the probability of selecting the $i$-th most popular topic is proportional to $i^{-\alpha}$.
+This distribution is commonly employed in the evaluation of pub/sub systems~\cite{Spidercast,Tera}.
+
+We establish a baseline configuration of our protocol, aiming for rapid overlay convergence while keeping the message overhead of both overlay construction and publication dissemination low.
+All three layers gossip at the same frequency, once per cycle, with a random offset.
+Operating at the same frequency allows each layer to continuously benefit from the links discovered by the layer below it.
+
+Peer Sampling layer is configured with a view length of 20 and a swap length of 3.
+Discovery layer also employs a swap length of 3, with a routing base of 2, a finger capacity of 4, and a finger decay factor of 0.75. 
+The Dissemination layer maintains buckets of 10 leaf nodes, a topic view of 20 peers.
+
+Unless otherwise specified, we employ this configuration
+throughout our evaluation, both when assessing overlay
+construction and when constructing the overlays for our
+message dissemination experiments.
+
+
+All of our simulations run for $2^18/$ (262144) nodes, and we establish a baseline for the setting values of our experiments, 
+which targets seamless operation, with as less messages as possible.
+The baseline setting utilizes a SecureCyclon view length of 20, and a swap length of 3,
+For the Discovery layer we establish again a swap length of 3, a base of 2, and a finger decay of 0.75.
+The Dissemination layer establishes 10 leaf nodes per side, as well as a view of 20 peers.
+
+In section~\secref{subsubsec:setting-exploration}
+
+
+\subsubsection{Setting Exploration}
+\label{subsubsec:setting-exploration}
 
 % \begin{figure}[t]
 %     \includegraphics{figs/}
 %     \caption{
 %     \label{fig:missing_committee_descriptors}
 % \end{figure}
+
+\subsubsection{Overlay Construction}
+\label{subsubsec:overlay-construction}
+
+To evaluate overlay construction, we simulate a network of 262,144 nodes, varying the number of topics and the protocol parameters. 
+We measure three properties of the dissemination overlays: (i) the percentage of subscribers belonging to the largest weakly connected component of their respective topic, (ii) the percentage belonging to the largest strongly connected component of their respective topic, and (iii) the percentage of correctly established predecessor and successor links. 
+The metrics are aggregated across all topics, with each subscriber or required ring link contributing equally. 
+For each metric, we highlight the first cycles at which 50\%, 95\%, and 100\% are reached, distinguishing the speed of establishing connectivity from that of achieving optimal ring topology. 
+Figure~\ref{fig:overlay-convergence} shows the baseline convergence curves. Tables~\ref{tab:overlay-convergence-95} and~\ref{tab:overlay-convergence-100} report the first protocol cycle at which strong connectivity (SCC) and ring-link correctness reach 95\% and 100\%, respectively, for each configuration. 
+Each entry is SCC / Ring; NR means the threshold was not reached within 100 cycles.
+
+Figure~\ref{fig:overlay-convergence} illustrates the convergence of the dissemination overlays for different numbers of topics. Across all
+configurations, approximately half of the correct ring links are
+established within 10--11 cycles, while 95\% are established within
+17 cycles. This behavior remains remarkably consistent despite a
+256-fold increase in the number of topics.
+
+Weak connectivity exhibits a different convergence pattern. As the
+number of topics increases, discovering subscribers of the same topic
+becomes increasingly challenging. Nevertheless, the number of cycles
+required to establish full weak connectivity grows empirically
+logarithmically with the number of topics. The absence of a pronounced
+tail in weak connectivity indicates that subscribers quickly establish
+connections with other members of their topics, even though these
+connections do not necessarily provide mutual reachability.
+
+Interestingly, strong connectivity and ring-link correctness exhibit
+almost identical convergence tails, with their completion times
+differing by only a few cycles. This suggests that the dissemination
+layer efficiently organizes discovered subscribers into the intended
+ring topology, and that the main bottleneck during the final stages
+of convergence is peer discovery rather than structural refinement.
+
+We attribute these long tails to the formation of small clusters of
+subscribers that remain outside the largest strongly connected
+component of their topic. These clusters rely on the Navigation layer
+to discover additional peers. Once sufficient connections are
+established between them and the main component, the dissemination
+layer appears to integrate them into the correct ring rapidly.
+This phenomenon becomes more pronounced for larger topic populations,
+which explains why configurations with fewer topics establish initial
+connectivity faster, yet require considerably more cycles to achieve
+complete convergence.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figs/overlay_construction/overlay_convergence.pdf}
+    \caption{Baseline overlay construction convergence for 64, 256, 1,024, 4,096, and 16,384 topics in a 262,144-node network. Protocol cycles are shown on a logarithmic axis. Markers show the first cycle reaching each threshold; lines continue through later measurements.}
+    \label{fig:overlay-convergence}
+\end{figure*}
+
+\begin{table*}[t]
+    \centering
+    \caption{First protocol cycle reaching 95\% overlay convergence in a 262,144-node network.}
+    \label{tab:overlay-convergence-95}
+    \begin{tabular}{lccc}
+        \hline
+        Configuration & 64 topics & 1,024 topics & 16,384 topics \\
+        \hline
+        Baseline & 14 / 17 & 12 / 14 & 14 / 15 \\
+        Cyclon swap = 5 & 14 / 16 & 12 / 13 & 13 / 14 \\
+        Cyclon swap = 10 & 14 / 16 & 11 / 13 & 12 / 13 \\
+        Navigation swap = 5 & 14 / 16 & 11 / 13 & 12 / 13 \\
+        Navigation swap = 10 & 14 / 16 & 11 / 13 & 11 / 12 \\
+        Leaves/side = 5 & 20 / 24 & 14 / 16 & 14 / 15 \\
+        Leaves/side = 20 & 12 / 13 & 11 / 13 & 14 / 15 \\
+        Routing base = 4 & 15 / 17 & 12 / 14 & 14 / 15 \\
+        Routing base = 8 & 14 / 17 & 13 / 14 & 15 / 16 \\
+        \hline
+    \end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+    \centering
+    \caption{First protocol cycle reaching 100\% overlay convergence in a 262,144-node network.}
+    \label{tab:overlay-convergence-100}
+    \begin{tabular}{lccc}
+        \hline
+        Configuration & 64 topics & 1,024 topics & 16,384 topics \\
+        \hline
+        Baseline & 63 / 68 & 29 / 31 & 21 / 22 \\
+        Cyclon swap = 5 & 61 / 66 & 31 / 36 & 23 / 23 \\
+        Cyclon swap = 10 & 66 / 68 & 26 / 28 & 20 / 25 \\
+        Navigation swap = 5 & 67 / 70 & 32 / 33 & 19 / 22 \\
+        Navigation swap = 10 & 61 / 64 & 25 / 30 & 17 / 22 \\
+        Leaves/side = 5 & NR / NR & 49 / 56 & 25 / 31 \\
+        Leaves/side = 20 & 46 / 47 & 22 / 25 & 23 / 23 \\
+        Routing base = 4 & 60 / 64 & 32 / 36 & 23 / 24 \\
+        Routing base = 8 & 73 / 74 & 44 / 48 & 25 / 26 \\
+        \hline
+    \end{tabular}
+\end{table*}
+
+\subsubsection{Dissemination}
+
+The lines show the theoretical number of dissemination messages per published event as a function of topic size, while the markers show the corresponding experimental averages. Both protocols exhibit approximately linear growth, and the experimental measurements remain close to the theoretical expectations.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figs/overlay_evaluation/dissemination_message_complexity_no_churn.pdf}
+    \par\medskip
+    \includegraphics[width=0.49\textwidth]{figs/overlay_evaluation/dissemination_latency_no_churn.pdf}\hfill
+    \includegraphics[width=0.49\textwidth]{figs/overlay_evaluation/dissemination_hops_no_churn.pdf}
+    \caption{Dissemination messages per published event (top), latency (bottom left), and hops (bottom right).}
+    \label{fig:dissemination-results}
+\end{figure*}
+
+\FloatBarrier

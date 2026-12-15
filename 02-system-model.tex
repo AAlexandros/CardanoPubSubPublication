@@ -1,35 +1,44 @@
 \section{System Model}
 \label{sec:system-model}
 
-We consider $N$ pub/sub nodes that communicate over a routed network using each peer's advertised host and port.
-Each pub/sub node has a persistent Ed25519 key pair, from which a node identifier is derived by applying SHA-256 to encode the public key.
-The key pair is also used to sign events, allowing receivers to verify their authenticity.
-Each replication server has its own Cardano Ed25519 payment key pair.
-Its 256-bit server identifier is the SHA-256 hash of the encoded verification key; the server uses the matching signing key to authenticate requests to other replication servers.
-The prototype uses that same payment identity to submit the server's on-chain registration. A publisher uses its own Cardano payment identity to create and own a topic; its distinct pub/sub event-signing identity is recorded as an authorized publisher of that topic.
-These identities do not require a separate Cardano network node per application process; several processes may query and submit through the same synchronized Cardano node.
+We consider $N$ pub/sub nodes that communicate over a routed network using their advertised network address.
+Each pub/sub node possesses an Ed25519 key pair, with its unique identifier derived by hashing its public key using SHA-256.
+The same key pair is used to sign published events, allowing receivers to verify their authenticity.
 
-We design and implement our pub/sub architecture following the principles in~\cite{FacesOfPubSub}.
-Specifically, our architecture facilitates event exchange between publishers and subscribers, enabling decoupling along three dimensions:
+Nodes may subscribe to multiple topics simultaneously and may join, leave, or temporarily disconnect from the network.
+All topics and their respective configurations are registered on the blockchain, providing a common source of information regarding topic parameters and administrative and publication permissions.
+
+We additionally consider a relatively small network of replication servers, in the order of hundreds to thousands, responsible for event persistence.
+Replication servers are registered on-chain and are assumed to comply with their storage responsibilities, although they may experience failures or become unavailable.
+Incentivization and verification of storage commitments fall outside the scope of this work.
+While our architecture incorporates mechanisms against malicious manipulation of peer sampling, resilience against arbitrary Byzantine behavior is not addressed.
+
+We focus on information intended for public consumption, typically originating from observations of the ecosystem or the blockchain itself.
+While publication may be restricted to authorized publishers, subscription is unrestricted. 
+Consequently, confidentiality and subscriber access control fall outside the scope of this work.
+
+We design and implement our pub/sub architecture following the principles in~\cite{FacesOfPubSub}, facilitating event exchange between
+publishers and subscribers through three dimensions of decoupling:
 
 \begin{itemize}
     \item \textbf{Time decoupling: }Publishers and subscribers do not need to be online simultaneously.
-    \item \textbf{Space decoupling: }Publishers do not need to know the network addresses of subscribers to disseminate events.
-    In other words, publishers are unaware of the number of subscribers involved in the interaction and do
-    not require direct references to them.
-    \item \textbf{Synchronization decoupling: }A publisher does not need to wait for the subscriber to respond in order to continue its workflow.
-    Specifically, the production and consumption of events do not happen in the main flow of control of the publishers and subscribers and do not, therefore, happen synchronously.
+    \item \textbf{Space decoupling: }Publishers do not need to know the identities, network addresses, or number of their subscribers.
+    \item \textbf{Synchronization decoupling: }Publishers and subscribers produce and consume events asynchronously, without blocking each other's execution.
 \end{itemize}
 
-In addition to the aforementioned scope, our system architecture handles the following requirements:
+Beyond these principles, our architecture targets the following design objectives:
 \begin{itemize}
-    \item \textbf{High dissemination speed: }A published event should be promptly disseminated to all subscribers.
-    \item \textbf{Event Persistence: }A node that has been offline for a period of time $o$ is expected to be able to retrieve 
-    all events published during its absence, provided that $o \leq r$, where $r$ denotes the retention period configured for the corresponding topic.
-    \item \textbf{Reliability: }Published events should reach all online subscribers of their respective topics with high probability, even in the presence of network failures.
-    \item \textbf{Scalability: }The system should efficiently accommodate a growing number of subscribers and topics.
-    \item \textbf{Authorization and Access Control: }Administrative operations, such as assigning publishers or modifying topic parameters, must be restricted to topic owners
-    or authorized administrators.
-    Event publication must be restricted to the authorized publishers.
+    \item \textbf{Communication efficiency: }
+    Keep the communication overhead associated with overlay construction, maintenance, and event dissemination low.
+    \item \textbf{Reliable dissemination: }
+    Facilitate event delivery to online subscribers through self-organizing topic overlays that adapt to membership changes and node failures.
+    \item \textbf{Event Persistence: }    
+    Enable subscribers to retrieve missed events within the retention period configured for each topic, provided that surviving replicas remain accessible.
+    \item \textbf{Reliability: }
+    Published events should reach all online subscribers of their respective topics, even in the presence of temporary node failures and membership changes.
+    \item \textbf{Scalability: }
+    Accommodate large numbers of nodes and topics while keeping per-node resource requirements low.
+    \item \textbf{Decentralized administration: }
+    Manage topic configurations, administrative privileges, and publication permissions through blockchain-backed registries, without relying on a central authority.
     % \item \textbf{Confidentiality: }Restricting the subscriber set for a specific topic should be available.
 \end{itemize}

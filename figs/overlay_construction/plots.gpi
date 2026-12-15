@@ -2,19 +2,17 @@
 # The logs are read directly; this script creates no intermediate files.
 load '../style.gpi'
 data_dir = '../../../PubSub-private/experiments/overlay_construction'
-topics = '64 1024 16384'
+topics = '64 256 1024 4096 16384'
 max_cycle = 100
+if (!exists('only_network')) only_network = 0
 
-# Filenames: log_top_overlay_n<N>_t<T>_<configuration>.dat
+# Filenames: log_top_overlay_n<N>_t<T>_baseline[_weighted].dat
 after_prefix(s) = substr(s,strlen('log_top_overlay_n')+1,strlen(s))
 network_of(s) = int(real(substr(after_prefix(s),1,strstrt(after_prefix(s),'_t')-1)))
-after_network(s) = substr(after_prefix(s),strstrt(after_prefix(s),'_t')+2,strlen(s))
-raw_of(s) = substr(after_network(s),strstrt(after_network(s),'_')+1,strlen(after_network(s))-4)
-config_of(s) = strstrt(raw_of(s),'_weighted') == strlen(raw_of(s))-8 ? substr(raw_of(s),1,strlen(raw_of(s))-9) : raw_of(s)
-label(c) = c eq 'baseline' ? 'Baseline' : c eq 'cyclon_swap5' ? 'Cyclon swap = 5' : c eq 'cyclon_swap10' ? 'Cyclon swap = 10' : c eq 'navigation_swap5' ? 'Navigation swap = 5' : c eq 'navigation_swap10' ? 'Navigation swap = 10' : c eq 'routing_base4' ? 'Routing base = 4' : c eq 'routing_base8' ? 'Routing base = 8' : c eq 'leaves5' ? 'Leaves/side = 5' : c eq 'leaves20' ? 'Leaves/side = 20' : c
+count_label(n) = n >= 1000000 ? sprintf('%d,%03d,%03d',int(n/1000000),int(n/1000)%1000,n%1000) : n >= 1000 ? sprintf('%d,%03d',int(n/1000),n%1000) : sprintf('%d',n)
 
-files = system(sprintf('dir /b "%s\\log_top_overlay_n*_t64_*.dat"',data_dir))
-if (words(files) == 0) { print sprintf('No overlay logs in %s',data_dir); exit error }
+files = system(sprintf('dir /b "%s\\log_top_overlay_n*_t64_baseline*.dat"',data_dir))
+if (words(files) == 0) { print sprintf('No baseline overlay logs in %s',data_dir); exit error }
 networks = ''
 do for [i=1:words(files)] {
     n = network_of(word(files,i))
@@ -25,37 +23,38 @@ do for [i=1:words(files)] {
 
 set datafile separator '\t'
 set datafile commentschars '#'
-set style line 1 lc rgb DARK_COLOR dt 1 lw 2.5
-set style line 2 lc rgb BLUE_COLOR dt 2 lw 2.5
-set style line 3 lc rgb RED_COLOR dt 4 lw 2.5
+set style line 1 lc rgb DARK_COLOR dt 1 lw 1.6
+set style line 2 lc rgb BLUE_COLOR dt 2 lw 1.6
+set style line 3 lc rgb RED_COLOR dt 4 lw 1.6
 
 do for [ni=1:words(networks)] {
     network = int(word(networks,ni))
-    case_files = system(sprintf('dir /b "%s\\log_top_overlay_n%d_t64_*.dat"',data_dir,network))
-    rows = words(case_files)
-    cols = words(topics)
-    width = 1.45+3.6*cols
-    height = 1.35+2.2*rows
-    set terminal pdfcairo enhanced size width,height font FIG_FONT
-    set output 'overlay_convergence.pdf'
-    set multiplot
-    set logscale x
-    set xrange [1:max_cycle+1]
-    set yrange [0:100]
-    set xtics ('0' 1, '1' 2, '2' 3, '5' 6, '10' 11, '20' 21, '50' 51, '100' 101) font TICK_FONT
-    set ytics 20 font TICK_FONT
-    set format y '%g%%'
-    left=0.067; right=0.018; bottom=0.065; top=0.98
-    col_gap=0.008; row_gap=0.11/height  # fixed 0.11-inch gap at any row count
-    cell_w=(1-left-right-(cols-1)*col_gap)/cols
-    cell_h=(top-bottom-(rows-1)*row_gap)/rows
-    do for [ri=1:rows] {
-        name = word(case_files,ri)
-        config = config_of(name)
-        raw = raw_of(name)
-        do for [ci=1:cols] {
+    if (only_network == 0 || network == only_network) {
+        panel_count = words(topics)
+        cols = 3
+        rows = int(ceil(panel_count/real(cols)))
+        set terminal pdfcairo enhanced size ONE_X,ONE_Y*rows font FIG_FONT
+        set output sprintf('overlay_convergence_n%d.pdf',network)
+        set multiplot
+        set logscale x
+        set xrange [1:max_cycle+1]
+        set yrange [0:100]
+        set xtics ('0' 1, '1' 2, '5' 6, '20' 21, '100' 101) font TICK_FONT
+        set ytics 20 font TICK_FONT
+        set format y '%g%%'
+        left=0.025; right=0.005; bottom=0.16/rows; top=0.99
+        col_gap=0.005
+        cell_w=(1-left-right-(cols-1)*col_gap)/cols
+        cell_h=(top-0.16)/rows
+        row_gap=rows > 1 ? (top-bottom-rows*cell_h)/(rows-1) : 0
+        do for [ci=1:panel_count] {
             topic = int(word(topics,ci))
-            stem = sprintf('n%d_t%d_%s.dat',network,topic,raw)
+            col = (ci-1)%cols
+            row = int((ci-1)/cols)
+            weighted_stem = sprintf('n%d_t%d_baseline_weighted.dat',network,topic)
+            plain_stem = sprintf('n%d_t%d_baseline.dat',network,topic)
+            weighted_ring = data_dir.'/log_top_overlay_'.weighted_stem
+            stem = strlen(system(sprintf('if exist "%s" echo yes',weighted_ring))) > 0 ? weighted_stem : plain_stem
             cc_file = data_dir.'/log_top_largest_component_'.stem
             scc_file = data_dir.'/log_top_largest_strong_component_'.stem
             ring_file = data_dir.'/log_top_overlay_'.stem
@@ -76,15 +75,15 @@ do for [ni=1:words(networks)] {
             set logscale x
             subscriptions = STATS_sum
             if (subscriptions <= 0) { print sprintf('No subscriptions in %s',size_file); exit error }
-            set origin left+(ci-1)*(cell_w+col_gap),bottom+(rows-ri)*(cell_h+row_gap)
+            set origin left+col*(cell_w+col_gap),bottom+(rows-1-row)*(cell_h+row_gap)
             set size cell_w,cell_h
-            set lmargin 5
-            set rmargin 1
-            set tmargin 2
-            set bmargin 3.1
-            set title sprintf('%s | %s topics',label(config),word(topics,ci)) font TITLE_FONT
-            if (ci == 1) { set ylabel 'Convergence (%)' font AXIS_FONT } else { unset ylabel }
-            set xlabel 'Protocol cycles (log scale)' font AXIS_FONT
+            set lmargin 4.7
+            set rmargin 0.5
+            set tmargin 1.5
+            set bmargin 2.7
+            set title sprintf('Topics %s',count_label(topic)) font TITLE_FONT
+            if (col == 0) { set ylabel 'Convergence (%)' font AXIS_FONT } else { unset ylabel }
+            set xlabel 'Protocol cycles' font AXIS_FONT
             set grid xtics ytics ls 5 back
             set arrow 1 from graph 0,first 50 to graph 1,first 50 nohead ls 4 back
             set arrow 2 from graph 0,first 95 to graph 1,first 95 nohead ls 4 back
@@ -106,26 +105,34 @@ do for [ni=1:words(networks)] {
                  ring_file using ($1+1):(100.0*column(3)/column(2) >= 100.0 && ring100 == 0 ? (ring100=1,100.0*column(3)/column(2)) : 1/0) with points lc rgb RED_COLOR pt 9 ps 0.82 notitle
             unset arrow
         }
+        unset logscale x
+        # Use the empty grid cell as two legend columns: metrics left, thresholds right.
+        set origin left+(cols-1)*(cell_w+col_gap),bottom
+        set size cell_w,cell_h
+        set lmargin 0
+        set rmargin 0
+        set tmargin 0
+        set bmargin 0
+        unset title
+        unset xlabel
+        unset ylabel
+        unset xtics
+        unset ytics
+        unset grid
+        unset border
+        set xrange [0:1]
+        set yrange [0:1]
+        set key at graph 0.50,0.50 center center vertical maxrows 3 font LEGEND_FONT samplen 2 spacing 1.8
+        plot 1/0 with lines ls 1 title 'Weak connectivity', \
+             1/0 with lines ls 2 title 'Strong connectivity', \
+             1/0 with lines ls 3 title 'Ring-link correctness', \
+             1/0 with points lc rgb DARK_COLOR pt 7 ps 0.82 title 'T_{50}', \
+             1/0 with points lc rgb DARK_COLOR pt 13 ps 0.82 title 'T_{95}', \
+             1/0 with points lc rgb DARK_COLOR pt 9 ps 0.82 title 'T_{100}'
+        unset multiplot
+        unset output
+        set key off
+        set border 3
+        print sprintf('Wrote overlay_convergence_n%d.pdf (%d baseline topics)',network,panel_count)
     }
-    unset logscale x
-    set origin 0.09,0.004
-    set size 0.90,0.053
-    unset title
-    unset xlabel
-    unset ylabel
-    unset xtics
-    unset ytics
-    unset grid
-    unset border
-    set xrange [0:1]
-    set yrange [0:1]
-    set key at graph 0.5,0.5 center horizontal maxrows 1 font LEGEND_FONT samplen 3 spacing 1.2
-    plot 1/0 with lines ls 1 title 'Weak connectivity', \
-         1/0 with lines ls 2 title 'Strong connectivity', \
-         1/0 with lines ls 3 title 'Ring-link correctness'
-    unset multiplot
-    unset output
-    set key off
-    set border 3
-    print sprintf('Wrote overlay_convergence.pdf for n%d (%d settings x %d topics)',network,rows,cols)
 }

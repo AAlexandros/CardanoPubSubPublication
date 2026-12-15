@@ -31,100 +31,134 @@ On a high level, \system{} can be viewed as a three component system, illustrate
     The second manages the registration and membership of replication servers.
 \end{itemize}
 
-The event-dissemination network creation protocol is designed such that, regardless of the number of nodes, whether thousands or hundreds of thousands,
-the same constant number of communications is required in order to establish topic communication.
-Topic discovery requires only a simple lookup operation in the Topic Registry.
-Thus, the \emph{scalability} requirement is satisfied, as illustrated in \figref{fig:system_architecture}.
+Each node maintains bounded peer views and initiates a bounded number of gossip exchanges per cycle, independently of the total number of nodes.
+The ordered topic index is obtained from the Topic Registry; finding another subscriber and establishing the topic overlay then require gossip exchanges.
+Discovery retains a logarithmic number of finger targets per subscription, while Dissemination retains a bounded view per topic.
 
 \subsection{Publisher/Subscriber Network}
 \label{subsec:publisher/subscriber-network}
 
 Building the event dissemination overlay is a three-faceted process.
 We address it by deploying three distinct gossiping protocols, organized into three layers: Peer Sampling, Discovery, and Dissemination, depicted as three layers in \figref{fig:dissemination_layers}.
-Each node maintains, separately per layer, a list of links to other nodes, collectively known as its view of the network.
+Each node maintains peer descriptors in a view at each layer.
 The three layers operate in a cooperative manner, with lower layers providing links to higher layers to improve their views.
-A node may subscribe to several topics simultaneously. It maintains one topic-independent Peer Sampling view and one Discovery view shared across its subscriptions, while the Dissemination layer maintains a separate overlay for each subscribed topic.
-Peer descriptors may occur in several topic views; Dissemination gossip exchanges and event forwarding use the topic identifier to select the relevant overlay.
+% A node may subscribe to several topics simultaneously. It maintains one topic-independent Peer Sampling view and one Discovery view shared across its subscriptions, while the Dissemination layer maintains a separate overlay for each subscribed topic.
+% Peer descriptors may occur in several topic views; Dissemination gossip exchanges and event forwarding use the topic identifier to select the relevant overlay.
 
 \subsubsection{Peer Sampling Layer}
 \label{subsubsec:peer-sampling-layer}
 
 The Peer Sampling layer serves two primary functions.
-First, it ensures that the entire set of nodes remains connected in a single connected component.
-Second, it constitutes a continuous source of random peer samples, that is, fresh links to randomly chosen peers among all alive nodes in the network.
-The continuous link provision ensures the systematic replacement of old---and possibly obsolete---links by newly acquired, fresh links.
-This is key to peer sampling~\cite{PeerSampling}.
+First, it maintains a connected overlay across all participating nodes despite membership changes and node failures.
+Second, it constitutes a continuous source of random peer samples, systematically replacing old, potentially obsolete links with fresh ones.
+% The continuous link provision ensures the systematic replacement of old---and possibly obsolete---links by newly acquired, fresh links.
+% This is key to peer sampling~\cite{PeerSampling}.
 
 To satisfy these requirements, we adopt SecureCyclon~\cite{SecureCyclon}, a secure variant of the Cyclon~\cite{Cyclon} peer sampling protocol.
-Cyclon is highly scalable and lightweight in network resources, as each node is only required to retain a small, fixed-sized view and to engage in small gossip exchanges once per cycle, irrespective of the network size.
-SecureCyclon enforces nodes to strictly follow the gossip-exchange rules.
-Specifically, it mandates that every node periodically generates only a limited number of fresh links, preventing malicious nodes from flooding the network with links to themselves and inhibiting the formation of hubs by adversaries.
+Cyclon is highly scalable and lightweight in network resources, requiring each node to maintain a small, fixed-sized view and engage in small gossip exchanges once per cycle, irrespective of the network size.
+SecureCyclon enforces nodes to strictly follow the gossip-exchange rules, restricting the rate at which nodes generate fresh links to themselves, thereby inhibiting the formation of malicious hubs.
 
-As shown in~\cite{Cyclon}, Cyclon exhibits extreme robustness to node failures, self-healing properties, and uniform random peer selection, which are consequently inherited by SecureCyclon too.
-These properties render SecureCyclon a highly suitable substrate layer for our protocol, offering a reliable groundwork for the construction of the other two layers.
+% As shown in~\cite{Cyclon}, Cyclon exhibits extreme robustness to node failures, self-healing properties, and uniform random peer selection, which are consequently inherited by SecureCyclon too.
+% These properties render SecureCyclon a highly suitable substrate layer for our protocol, offering a reliable groundwork for the construction of the other two layers.
+The robustness to node failures, self-healing properties, and uniform random peer sampling of Cyclon make SecureCyclon a suitable substrate for our protocol.
+Each node maintains a single, topic-independent Peer Sampling view, continuously supplying random peer samples to the Discovery layer directly above it.
 
-The Peer Sampling layer provides the random peer samples to the Discovery layer directly above it.
-The same SecureCyclon view supplies samples for all of a node's subscriptions.
+% The Peer Sampling layer provides the random peer samples to the Discovery layer directly above it.
+% The same SecureCyclon view supplies samples for all of a node's subscriptions.
+% In the prototype, replication servers also provide a bootstrap directory of node contact hints used to seed Peer Sampling when a node joins.
 
 \subsubsection{Discovery Layer}
 \label{ subsubsec:discovery-layer}
 
 The Discovery layer helps nodes navigate through the overlay to reach subscribers of the same topic in a timely manner.
-In our model, a new node may join by contacting any arbitrary node of any topic.
-Subsequently, it should be able to quickly and reliably discover other subscribers of the topic(s) it wishes to subscribe to.
-The same applies to established subscribers wishing to join additional topics.
 Rather than relying purely on random encounters, which could take unpredictably long, the Discovery layer provides structured links that progressively guide nodes towards their target topics.
+% After obtaining an initial contact, a new node may join through a node subscribed to any topic.
+% Subsequently, it should be able to quickly and reliably discover other subscribers of the topic(s) it wishes to subscribe to.
+% The same applies to established subscribers wishing to join additional topics.
 
 We utilize the fact that in the \system all topics are registered on-chain and, thus, are globally known.
 This allows us to define a global cyclic ordering of the $T$ topics, enumerated from $0$ to $T-1$.
-Each node maintains links to topics at distances $b^0, b^1, b^2, \ldots$, in both clockwise and anticlockwise directions, without exceeding $T/2$.
-Parameter $b$ is called the routing base, with a typical value of $2$.
-These links, referred to as finger links, allow nodes to navigate towards their target topic in a logarithmic number of hops.
-For a node subscribed to $S$ topics, Discovery takes the union of the finger targets computed for each subscription. Thus, it maintains at most $O(\min\{T,S(1+\log_b T)\})$ distinct targets, with at most $c$ candidate descriptors per target.
-This bound concerns retained navigation links; the globally ordered topic index itself contains $T$ topic identifiers.
+For each subscribed topic, a node maintains links to topics at distances $b^0, b^1, b^2, \ldots$ in both directions, without exceeding $T/2$.
+% Each node maintains links to topics at distances $b^0, b^1, b^2, \ldots$, in both clockwise and anticlockwise directions, without exceeding $T/2$.
+% Parameter $b$ is called the routing base, with a typical value of $2$.
+These links, referred to as \emph{finger links}, enable navigation across exponentially increasing topic distances.
+For a node subscribed to $S$ topics, Discovery takes the union of the finger targets computed for each subscription.
+Each finger target is associated with a bucket of up to $c$ peers.
+For nodes subscribed to multiple topics, the Discovery view comprises the union of their respective finger targets, avoiding redundant buckets and resulting in $O(c\min\{T,S\log_b T\})$ retained descriptors for $S$ subscriptions.
+% Thus, it maintains at most $O(\min\{T,S(1+\log_b T)\})$ distinct targets, with at most $c$ candidate descriptors per target.
+% This bound concerns retained navigation links; the globally ordered topic index itself contains $T$ topic identifiers.
 
-To establish and maintain these links, we employ Vicinity~\cite{Vicinity}, a fully decentralized gossiping protocol that lets nodes self-organize from an arbitrarily connected initial overlay into a structured topology.
-Each node periodically exchanges a few links with a neighbor, using a selection function to improve its view.
-For each finger topic, the function retains the $c$ nodes that are subscribers of topics as close to it as possible, ideally of the topic itself.
-Among nodes of the same topic, the selection function favors fresher links over older ones.
-Through successive gossip exchanges, nodes progressively establish and refresh links to their finger topics.
+To establish and maintain these links, we employ Vicinity~\cite{Vicinity}, a gossiping protocol that lets nodes self-organize into structured topologies.
+For each finger bucket, a node retains the peers whose topics are closest to the corresponding target.
+When gossiping, nodes exchange up to $g_D$ descriptors from their Discovery views, prioritizing those closest to the receiver's topics.
+% Each node periodically exchanges up to $\mathit{swap}$ distinct descriptors with a neighbor, drawing from its full Discovery view.
+% Descriptors are ranked by cyclic distance from their topics to the receiver's subscribed topic, with fresher descriptors preferred when distances tie; the receiver and descriptors already present in the incoming exchange are excluded.
+% For each finger topic, the local selection function retains up to $c$ peers whose subscribed topics are closest to that target.
+% During initial discovery, a node contacts the closest uncontacted candidate from its finger view or Peer Sampling input to one of its subscribed topics, breaking distance ties randomly and cycling through eligible peers before repeating.
+% Once the Dissemination overlay has acquired a same-topic peer, Discovery switches to maintenance: it samples nonempty finger buckets with a bias toward nearer targets and chooses a peer randomly within the selected bucket.
+% Through successive gossip exchanges, nodes progressively establish and refresh links to their finger topics.
 
-The Discovery layer provides the Dissemination layer directly above it with links to other subscribers of the same topic, facilitating the construction of the event-dissemination overlay.
+Discovery operates in two modes.
+During initial discovery, a node contacts its closest uncontacted peer in terms of topic distance, cycling through its view before repeating a contact.
+Once at least one peer has been discovered for the subscribed topic, the node switches to maintenance mode.
+It then probabilistically selects a finger bucket, favoring shorter finger distances through a geometric decay factor $d$, and randomly selects a peer from that bucket.
+
+All discovered same-topic peers are directly passed to the Dissemination layer, rather than retained in a dedicated Discovery bucket.
+This process continues during maintenance, as acquiring a same-topic peer does not necessarily imply connectivity to the entire topic overlay.
+Continuous discovery allows independently formed topic components to encounter one another and merge.
+% Every descriptor learned by Discovery for an active subscribed topic is offered to that topic's Dissemination view, including discoveries made after the first same-topic peer has been found and Discovery has entered maintenance.
+% Discovery does not retain a dedicated same-topic bucket; Dissemination places a newly learned peer in a leaf bucket or its additional same-topic view, subject to the view capacities.
+% This continuing handoff matters when a new peer belongs to a larger topic-overlay component: Dissemination gossip through that peer can connect previously separate components.
 
 \subsubsection{Dissemination Layer}
 
-In order to satisfy both reliability and efficiency requirements, we adopt the dissemination algorithm proposed in Hybrid Dissemination~\cite{HybridDissemination}.
-Hybrid Dissemination decouples these two fundamental goals by combining a number of random links among nodes for efficiency with a Harary graph
-topology for reliability.
+Our dissemination protocol builds on the principles of Hybrid Dissemination~\cite{HybridDissemination}, combining structured and randomized forwarding.
+Randomized forwarding achieves rapid message propagation but does not guarantee delivery to all subscribers, whereas forwarding along a ring ensures reachability at the expense of dissemination speed.
+By combining the two approaches, we aim to achieve reliable event dissemination with low communication overhead.
+% It combines ring neighbors with additional same-topic recipients sampled for each event forwarding action.
 
-In Hybrid Dissemination, each node maintains a small number of $f$ links to random other nodes subscribed to the same topic.
-When a node generates a new message or receives one it has not previously seen, it forwards it to all its $f$ neighbors, without
-sending it back to the neighbor it received it from.
-Value $f$ is a system-wide parameter, called the \emph{fanout}.
-This algorithm is very efficient at spreading messages to a considerable percentage of the nodes very fast, specifically at exponential
-speed with base $f$.
-However, it does not guarantee that every single node will receive the message, even in the absence of failures, as a directed random graph is not necessarily strongly connected.
+To establish and maintain the ring topology, we once again employ Vicinity~\cite{Vicinity}, with a modified selection function.
+For each subscribed topic, a node maintains two leaf buckets, retaining its $L$ closest predecessors and successors in cyclic node-ID order, and an additional view of up to $v$ same-topic peers.
 
-In order to make message dissemination reliable, Hybrid Dissemination also utilizes a Harary graph structure.
-A Harary graph of $n$ nodes and connectivity $t$, denoted   $H_{t,n}$, is a minimal link graph that is guaranteed to remain connected when up to $t-1$ nodes or links fail.
-In Harary graphs, links are equally distributed across all nodes, each node maintaining exactly $t$ bidirectional links to its neighbors.
-These links guarantee connectivity of all nodes in a single strongly connected component.
-However, dissemination over the Harary graph alone is slow, as a message has to traverse the topology sequentially.
+While the leaf buckets progressively refine the ring topology, the additional view allows nodes to retain links beyond their immediate ring neighborhood, facilitating the merging of independently formed components.
+Nodes select gossip partners from the union of their leaf buckets and additional view, contacting all available peers before repeating a contact.
+During each gossip exchange, nodes share descriptors from their buckets and view, collectively.
 
-To guarantee both efficiency and reliability in event dissemination, we combine both random links and the Harary graph structure.
-In its most lightweight version, we employ a Harary graph of connectivity two, which essentially is a ring topology, and establish just one random link per node.
-When a node receives a message from one of its two ring links, it forwards it to its other ring link as well as to its random link.
-When a node receives a message through its random link, it forwards it along both ring links.
-This uses a very low   fanout of two, while still achieving fast dissemination in a logarithmic number of steps and providing a high degree of resilience to failures, as shown in~\cite{HybridDissemination}.
+When publishing or receiving a previously unseen event, a node forwards it to its immediate predecessor and successor, along with one randomly selected peer from its additional view, excluding the sender and duplicate recipients.
+The additional recipient is selected anew for each forwarding action, allowing dissemination paths to adapt to the evolving topic overlay.
 
-To establish and maintain this topology, we once again employ the Vicinity protocol, but with a modified selection function.
-While the random links are provided directly by the Navigation layer, the Dissemination layer is responsible for establishing and maintaining the ring links.
-Each node gradually refines its view by acquiring nodes with the closest lower and higher IDs, in modulo arithmetic to preserve continuity.
-During gossip, nodes also consider random same-topic neighbors provided by the Navigation layer, increasing the likelihood of acquiring closer neighbors.
-This process ultimately results in a ring structure where all same-topic nodes are ordered according to their IDs.
-For each subscribed topic, a node selects up to one predecessor, one successor, and $r$ random same-topic neighbors, where $r=1$ in the lightweight configuration described above.
-Across $S$ subscriptions, this gives at most $S(2+r)$ logical forwarding links, independent of the total number of nodes and, for fixed $S$, of the total number of topics; a peer may occupy links in more than one topic overlay.
-The prototype also caches additional peer candidates for gossip and link repair, so this bound applies to selected forwarding links rather than all stored descriptors.
+The immediate predecessor and successor are periodically probed for liveness, allowing failed neighbors to be replaced by peers retained in the leaf buckets.
+For a node subscribed to $S$ topics, the Dissemination layer retains at most $S(2L+v)$ descriptors, while each forwarding action involves at most $2+r$ recipients, independently of the topic population. 
+
+% In Hybrid Dissemination, each node maintains a small number of $f$ links to random other nodes subscribed to the same topic.
+% When a node generates a new message or receives one it has not previously seen, it forwards it to all its $f$ neighbors, without
+% sending it back to the neighbor it received it from.
+% Value $f$ is a system-wide parameter, called the \emph{fanout}.
+% This algorithm is very efficient at spreading messages to a considerable percentage of the nodes very fast, specifically at exponential
+% speed with base $f$.
+% However, it does not guarantee that every single node will receive the message, even in the absence of failures, as a directed random graph is not necessarily strongly connected.
+
+% In order to make message dissemination reliable, Hybrid Dissemination also utilizes a Harary graph structure.
+% A Harary graph of $n$ nodes and connectivity $t$, denoted   $H_{t,n}$, is a minimal link graph that is guaranteed to remain connected when up to $t-1$ nodes or links fail.
+% In Harary graphs, links are equally distributed across all nodes, each node maintaining exactly $t$ bidirectional links to its neighbors.
+% These links guarantee connectivity of all nodes in a single strongly connected component.
+% However, dissemination over the Harary graph alone is slow, as a message has to traverse the topology sequentially.
+
+% Our lightweight configuration uses a ring with one predecessor and one successor for forwarding, plus $r=1$ additional recipient sampled from a bounded same-topic view for each forwarding action.
+% On receiving a new event, a node forwards it to its available predecessor and successor and to up to $r$ sampled peers, excluding the sender and duplicate recipients.
+% Thus, this configuration sends to at most three peers per forwarding action; fewer may be available.
+% The extra recipients are selected anew for each action and are not maintained as separate forwarding links.
+% Ring forwarding covers a connected, correctly formed topic ring, while the sampled recipients accelerate dissemination and can help bridge temporarily disconnected components.
+
+% To establish and maintain this topology, we once again employ the Vicinity protocol, but with a modified selection function.
+% The Dissemination layer maintains two leaf buckets and an additional bounded same-topic view for each subscribed topic.
+% Each node refines its leaf buckets by retaining the closest predecessors and successors in cyclic node-ID order; the nearest peer on each side is used for forwarding.
+% New candidates arrive from Discovery and Dissemination gossip, and displaced leaves can enter the additional view.
+% Gossip partners are selected from both leaf buckets and the additional view, with every currently available peer contacted before a peer is repeated.
+% Gossip exchanges offer the retained same-topic peers from all three parts of the view, excluding the receiver.
+% The nearest predecessor and successor are also probed for liveness, so failed ring neighbors can be removed and replaced from retained candidates.
+% For $S$ subscriptions, leaf capacity $L$ per side, and additional-view capacity $v$, the node retains at most $S(2L+v)$ topic-overlay descriptors when counting bucket entries, with fewer distinct peers when descriptors recur.
+% Each event is forwarded to at most $2+r$ recipients in its own topic, regardless of $S$; no extra forwarding-link state is maintained for the sampled recipients.
 
 %In the face of failures, the ring structure may be broken into a number of disconnected components.
 %Intuitively, the use of random links delivers a message to each component with very high probability, while the use of ring links guarantees that a message will traverse all nodes of a component, up to the very last one.
@@ -191,23 +225,34 @@ The prototype also caches additional peer candidates for gossip and link repair,
 
 Central to our architecture is a global directory of topics, referred to as the Topic Registry, storing topic identifiers and their respective configurations.
 Each topic is represented by a state UTxO, indexed by a unique 256-bit identifier, known as the \emph{topicId}.
-When a node seeks to initialize a topic, it submits a transaction that includes the topic name and metadata specifying its properties.
-These include the topic's owners, administrators, authorized publishers, replication factor, and retention period.
-The latter two are defined on a per-topic basis, determining how many replicas of each event should be maintained and for how long they remain available.
+Upon creation, a topic is assigned a name, a set of owners, administrators and authorized publishers, a replication factor, and a retention period.
+The latter two determine how many replicas of each event should be maintained and for how long they remain available.
+% When a node seeks to initialize a topic, it submits a transaction that includes the topic name and metadata specifying its properties.
+% These include the topic's owners, administrators, authorized publishers, replication factor, and retention period.
+% The latter two are defined on a per-topic basis, determining how many replicas of each event should be maintained and for how long they remain available.
 
-The owner can later modify the metadata to adjust the communication parameters as the topic evolves, or delegate administrative responsibilities to other nodes.
-The registry performs authorization by confirming that the transaction's signatories belong to the appropriate list.
-A topic's publishers property can either be empty, allowing any node to publish (\emph{open topic}), or list authorized publishers (\emph{moderated topic}).
-Our design does not impose any constraints on subscribers, allowing any node to subscribe to any available topic.
-These rules are enforced by an Aiken minting policy and spending validator, which guarantee unique topic identifiers, authorized state transitions, and irreversible topic deletion.
+Topic owners may manage the lists of owners and administrators or permanently delete the topic.
+Both owners and administrators may manage authorized publishers and modify the replication factor and retention period.
+Administrative identities correspond to Cardano payment key hashes, while publisher identities correspond to pub/sub node identifiers, as defined in~\secref{sec:system-model}.
+% The owner can later modify the metadata to adjust the communication parameters as the topic evolves, or delegate administrative responsibilities to other nodes.
+% The registry performs authorization by confirming that the transaction's signatories belong to the appropriate list.
+
+A topic may either allow any node to publish (\emph{open topic}) or restrict publication to a set of authorized publishers (\emph{moderated topic}).
+In both cases, subscription remains unrestricted.
+Upon receiving an event, nodes verify its signature and the publisher's authorization against the topic's on-chain configuration.
+% A topic's publishers property can either be empty, allowing any node to publish (\emph{open topic}), or list authorized publishers (\emph{moderated topic}).
+% Our design does not impose any constraints on subscribers, allowing any node to subscribe to any available topic.
+
+The Topic Registry is implemented through an Aiken minting policy and spending validator, enforcing unique topic identifiers, authorized state transitions, and irreversible topic deletion.
 Their main validation rules are summarized in Figure~\ref{fig:registry-validators}(a).
+% These rules are enforced by an Aiken minting policy and spending validator, which guarantee unique topic identifiers, authorized state transitions, and irreversible topic deletion.
 
 
 \subsection{Replication Server Network}
 \label{subsec:replication-server-network}
 
-The dissemination mechanism described previously ensures efficient message delivery to all alive subscribers of the respective topic.
-To accommodate subscribers who are offline during event dissemination, the system provides a persistence layer, storing published events and ensuring they remain available for a certain duration, known as the \emph{retention period}. 
+The dissemination mechanism described previously aims to deliver events promptly to the alive subscribers of a connected topic overlay.
+To accommodate subscribers who are offline during event dissemination, the system provides a persistence layer, storing published events for a configurable duration, known as the \emph{retention period}.
 Due to the potentially huge number of published events, subscribers should be able to efficiently locate and retrieve the specific events they have missed.
 To this end, we employ a Distributed Hash Table (DHT), maintained by a network of replication servers that collectively provide a storage service.
 Each event is stored on a number of servers determined by its key and the topic's \emph{replication factor}.
@@ -218,27 +263,33 @@ For further reading on mechanisms for verifying storage commitments and data ava
 
 \subsubsection{Key-Value Store}
 
-We base our key-value storage overlay structure on two main observations.
-First, the number of replication servers is anticipated to be relatively limited, likely in the range of hundreds to thousands.
-Second, these servers are registered on-chain, providing global knowledge of membership, which comprises a relatively small and stable set of replication servers.
-In the current prototype, a server submits its initial registration through a signed client transaction, and the validator checks the operator signature on later updates and unregistration.
-The validator does not yet authenticate the creation of an arbitrary registration output at its script address.
-Thus, the prototype's registry reader assumes that participants do not inject forged registration outputs; enforcing this condition on-chain remains necessary before an adversarial deployment.
-We take into account these observations to adopt one-hop Distributed Hash Table (DHT), which has the following advantages:
-\begin{itemize}
-  \item \textbf{Simplified Overlay Management}: Since every node knows all other nodes, handling joins, departures, and failure recovery is greatly simplified, removing the need for a complex routing infrastructure.
-  \item \textbf{Increased Performance}: Nodes can access the target responsible for any key in a single hop, leading to significantly faster lookup times and reduced network overhead.
-  \item \textbf{Reduced Routing Overhead}: Nodes responsible for storing data are not burdened with routing overhead, allowing them to focus solely on their storage and retrieval duties.
-  \item \textbf{Enhanced Fault Tolerance}: Faults can be detected quickly, allowing for faster replication of data on alternative nodes, ensuring higher availability and reliability of stored events.
-\end{itemize}
+% We base our key-value storage overlay structure on two main observations.
+% First, the number of replication servers is anticipated to be relatively limited, likely in the range of hundreds to thousands.
+% Second, these servers are registered on-chain, providing global knowledge of membership, which comprises a relatively small and stable set of replication servers.
+Given the relatively small population of replication servers and their globally known membership through the blockchain, we adopt a one-hop Distributed Hash Table (DHT).
+Global knowledge of membership allows each server to independently determine the servers responsible for any given key and contact them directly, eliminating the need for multi-hop routing.
+This simplifies overlay management and reduces lookup latency.
 
-This design bares strong similarities to Amazon's \emph{Dynamo}~\cite{Dynamo} key-value store, a production-level system that powers hundreds of Amazon services since 2007, and which has lent its features to Amazon's \emph{DynamoDB}~\cite{DynamoDB}, a distributed NoSQL database.
+% We take into account these observations to adopt one-hop Distributed Hash Table (DHT), which has the following advantages:
+% \begin{itemize}
+%   \item \textbf{Simplified Overlay Management}: Since every node knows all other nodes, handling joins, departures, and failure recovery is greatly simplified, removing the need for a complex routing infrastructure.
+%   \item \textbf{Increased Performance}: Nodes can access the target responsible for any key in a single hop, leading to significantly faster lookup times and reduced network overhead.
+%   \item \textbf{Reduced Routing Overhead}: Nodes responsible for storing data are not burdened with routing overhead, allowing them to focus solely on their storage and retrieval duties.
+%   \item \textbf{Enhanced Fault Tolerance}: Faults can be detected quickly, allowing for faster replication of data on alternative nodes, ensuring higher availability and reliability of stored events.
+% \end{itemize}
 
-To ensure effective event replication, we enable the configuration of the replication factor $R$ on a per-topic basis.
-Replication servers acquire unique IDs in a circular 256-bit identifier space, in which event keys are also mapped.
-When a node publishes an event $e$ on topic $t$, it signs the event, computes its key $k$, and hands the $\langle k,e \rangle$ tuple to any arbitrary replication server.
+This design bares strong similarities to Amazon's \emph{Dynamo}~\cite{Dynamo} key-value store, which also employs consistent hashing and configurable replication.
+
+Each replication server possesses a Cardano payment key pair, used for on-chain registration and inter-server authentication.
+Server identifiers are derived by hashing their encoded verification keys using SHA-256, placing both servers and event keys in a circular 256-bit identifier space.
+
+To enable effective event replication, we allow the replication factor $R$ to be configured on a per-topic basis.
+When a node publishes an event $e$ on topic $t$, it signs the event, computes its key $k$, and hands the $\langle k,e \rangle$ tuple to an arbitrary replication server.
+% Replication servers acquire unique IDs in a circular 256-bit identifier space, in which event keys are also mapped.
 The event is then replicated to the $R_t$ servers with IDs arithmetically closest to $k$, considering the shortest cyclic distance.
 Similarly, when a lookup request is made, any replication server can identify and directly contact a responsible server to retrieve the corresponding event.
+
+The Replication Registry authenticates server updates and unregistration through operator signatures, as illustrated in Figure~\ref{fig:registry-validators}(b).
 
 \subsubsection{Maintenance}
 
@@ -252,18 +303,19 @@ If a server $q$ is found to be unavailable, $p$ identifies the affected events i
 Each newly responsible server then determines which events it should take over and fetches them directly from surviving replicas. 
 Similarly, changes in membership or replication factors trigger replica migration, with obsolete copies released only after successful replication is confirmed.
 
-This recovery mechanism is triggered only when a server is confirmed to be unavailable after several consecutive failed health checks. 
-Specifically, we employ three consecutive failed probes, with a timeout of five seconds per attempt, balancing responsiveness against false positives caused by temporary network issues.
+This recovery mechanism is triggered only when a server is confirmed to be unavailable after a configured number of consecutive failed health checks.
+The probe timeout and failure threshold are configurable in the prototype, balancing responsiveness against false positives caused by temporary network issues.
 
 \subsubsection{Indexing Scheme}
 \label{sec:indexing-scheme}
 
-Having an efficient and robust key-value store is the cornerstone of a well-functioning persistence layer. 
-However, an educated choice of which information should be indexed by which key is no less crucial for its efficient and decentralized operation.
-More specifically, the indexing scheme should (i) balance the storage and lookup load across replication servers, and (ii) allow subscribers to construct the keys of missed events on their own, without depending on any central component.
+Our indexing scheme aims to (i) balance storage and lookup load across replication servers, and (ii) allow subscribers to independently derive the keys of missed events.
+% Having an efficient and robust key-value store is the cornerstone of a well-functioning persistence layer. 
+% However, an educated choice of which information should be indexed by which key is no less crucial for its efficient and decentralized operation.
+% More specifically, the indexing scheme should (i) balance the storage and lookup load across replication servers, and (ii) allow subscribers to construct the keys of missed events on their own, without depending on any central component.
 
 Indexing all events of a topic under the same key would impose a disproportionately high load on a small set of replication servers.
-On the other hand, indexing each event by an arbitrary unique key would require a centralized registry listing all published event keys.
+On the other hand, indexing each event by an arbitrary unique key would require an additional mechanism for discovering published event keys.
 To satisfy both requirements, we propose events to be indexed by the following key scheme:
 
 \[
@@ -277,14 +329,14 @@ To satisfy both requirements, we propose events to be indexed by the following k
 where $\parallel$ denotes concatenation. 
 The sequence number is a per-topic, per-publisher counter, starting at zero and increasing by one for each newly published event.
 
-There are still two challenges: subscribers may be unaware of new publishers that started publishing while they were offline, and they may have to try a large number of possible event keys.
+There are still two challenges: subscribers may be unaware of new publishers that started publishing while they were offline, and they may have to try many possible event keys.
 To alleviate these problems, we maintain a lightweight per-topic publisher catalog, logging, for each publisher, only the sequence number of its last published event and a corresponding timestamp. 
-This log is indexed by the topic's hash, making it readily addressable by subscribers. 
-Its size depends on the number of publishers rather than the potentially ever-growing number of published events, rendering this solution scalable.
+This log uses the topic identifier itself as its storage key, making it readily addressable by subscribers.
+Its size depends on the number of publishers rather than the potentially ever-growing number of published events.
 
 When a subscriber recovers from a period of being offline, it retrieves the publisher log and compares the latest sequence numbers with its locally maintained progress.
 It can then construct the corresponding keys and issue requests to the key-value store to retrieve the missed events. 
-These requests can be shipped concurrently, while different replicas can be contacted to further distribute the lookup load.
+These requests can be issued concurrently, while different replicas can be contacted to further distribute the lookup load.
 
 Our approach bares similarities to Cassandra's~\cite{Cassandra} composite partition keys, combining multiple attributes into a single key, whose hash determines the placement of each event across replication servers.
 We complement this scheme with a lightweight per-topic publisher log, allowing subscribers to independently identify and retrieve missed events without maintaining a centralized index of individual publications.

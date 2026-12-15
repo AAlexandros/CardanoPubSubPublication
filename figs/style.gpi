@@ -1,9 +1,11 @@
-# Shared typography and axes for the publication figures.
-FIG_FONT = ',10'
-TITLE_FONT = ',10'
-AXIS_FONT = ',9'
-TICK_FONT = ',8'
-LEGEND_FONT = ',12'
+# Shared figure size and typography, following Middleware2024/figs/global.gpi.
+ONE_X = 7
+ONE_Y = 2.11
+FIG_FONT = ',8'
+TITLE_FONT = ',8'
+AXIS_FONT = ',8'
+TICK_FONT = ',7'
+LEGEND_FONT = ',7'
 
 DARK_COLOR = '#202020'
 BLUE_COLOR = '#20618a'

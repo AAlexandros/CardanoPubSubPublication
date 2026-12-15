@@ -17,14 +17,12 @@ In contrast to centralized communication architectures, trust should not depend 
 Receivers should be able to independently verify that a received event originates from an authorized sender.
 To this end, the blockchain can serve as shared registry of topic configurations and authorized senders, while digital signatures allow receivers to verify the authenticity of received events.
 
-Second, each case depics a single, or a few entities, sending an event to multiple.
-In addition to that, the data sent, comes from observing the ecosystem, or the blockchain itself, thus there is no sensitive data.
+Second, these use cases exhibit a common communication pattern: one or more publishers disseminate events to a potentially large and dynamically changing set of interested receivers.
 
-Finally, the communication channel should be lightweight, imposing minimal bandwidth overhead on the underlying network. 
-Its traffic should not interfere with the timely dissemination of blocks over the blockchain's own communication channel.
+Finally, the communication channel should be lightweight, imposing low bandwidth overhead on the underlying network, to avoid competing with the blockchain's own communication traffic.
 
 Taking the aforementioned requirements into consideration, we introduce \system, a decentralized, topic-based peer-to-peer (P2P) publish/subscribe system that leverages the blockchain for topic administration and publisher authorization.
-Event dissemination is carried out by the participating peers, while a separate set of dedicated replication servers, assumed to be operated by Stake Pool Operators (SPOs), provides event persistence and enables the recovery of missed events.
+Event dissemination is carried out by the participating peers, while a separate set of dedicated replication servers provides event persistence and enables the recovery of missed events.
 
 The contributions of this paper are threefold:
 \begin{enumerate}[itemsep=6pt]
