@@ -10,24 +10,25 @@ set datafile commentschars '#'
 
 # Use the same colours and line weight as the overlay convergence figure.
 # Point shapes and dashes distinguish the protocols in grayscale.
-set style line 1 lc rgb DARK_COLOR dt 1 lw 2.5 pt 7 ps 0.9
-set style line 2 lc rgb BLUE_COLOR dt 2 lw 2.5 pt 5 ps 0.9
+set style line 1 lc rgb DARK_COLOR dt 1 lw 1.6 pt 7 ps 0.82
+set style line 2 lc rgb BLUE_COLOR dt 2 lw 1.6 pt 5 ps 0.82
 
 # Full dissemination latency from each event's publication time.
-set terminal pdfcairo enhanced size 6.2,3.8 font FIG_FONT
+set terminal pdfcairo enhanced size TWO_X,TWO_Y font FIG_FONT
 set output latency_output
 set multiplot
-set origin 0.05,0.17
-set size 0.92,0.80
-set lmargin 8
-set rmargin 1
-set tmargin 2
-set bmargin 3.5
+set origin 0.025,0.17
+set size 0.96,0.81
+set lmargin 6
+set rmargin 0.8
+set tmargin 1.5
+set bmargin 3
 set title 'Dissemination latency' font TITLE_FONT
-set xlabel 'Topic size' font AXIS_FONT
+set xlabel 'Topic size (log scale)' font AXIS_FONT
 set ylabel 'Mean dissemination latency (ms)' font AXIS_FONT
-set xrange [500:19000]
-set yrange [0:*]
+set logscale x 2
+set xrange [800:22000]
+set yrange [0:1100]
 set xtics ('1,030' 1030,'2,072' 2072,'4,191' 4191,'8,575' 8575,'17,952' 17952) font TICK_FONT
 set ytics 200 font TICK_FONT
 set grid xtics ytics ls 5 back
@@ -35,6 +36,7 @@ plot summary_file using 1:2:3 with yerrorlines ls 1 notitle, \
      summary_file using 1:4:5 with yerrorlines ls 2 notitle
 
 # Legend below the axes, as in overlay convergence.
+unset logscale x
 unset title
 unset xlabel
 unset ylabel
@@ -43,10 +45,10 @@ unset ytics
 unset grid
 unset border
 set origin 0.09,0.005
-set size 0.82,0.11
+set size 0.82,0.12
 set xrange [0:1]
 set yrange [0:1]
-set key at graph 0.5,0.5 center horizontal maxrows 1 font LEGEND_FONT samplen 3 spacing 1.2
+set key at graph 0.5,0.5 center horizontal maxrows 1 font LEGEND_FONT samplen 2 spacing 1
 plot 1/0 with linespoints ls 1 title 'Our protocol', \
      1/0 with linespoints ls 2 title 'GossipSub'
 unset multiplot
@@ -55,25 +57,26 @@ unset output
 # Receiver-weighted hops, using the recorded first-arrival histograms.
 set output hops_output
 set multiplot
+unset logscale x
 set key off
 set border 3
-set origin 0.05,0.17
-set size 0.92,0.80
-set lmargin 8
-set rmargin 1
-set tmargin 2
-set bmargin 3.5
+set origin 0.025,0.17
+set size 0.96,0.81
+set lmargin 6
+set rmargin 0.8
+set tmargin 1.5
+set bmargin 3
 set title 'Dissemination hops' font TITLE_FONT
 set xlabel 'Topic size' font AXIS_FONT
 set ylabel 'Mean dissemination hops' font AXIS_FONT
 set xrange [0.4:5.6]
-set yrange [0:*]
+set yrange [0:21]
 set xtics ('1,030' 1,'2,072' 2,'4,191' 3,'8,575' 4,'17,952' 5) font TICK_FONT
 set ytics 4 font TICK_FONT
 set grid xtics ytics ls 5 back
 set boxwidth 0.32 absolute
-plot summary_file using ($0+0.82):6 with boxes lc rgb DARK_COLOR fs solid 0.9 border lc rgb DARK_COLOR notitle, \
-     summary_file using ($0+1.18):7 with boxes lc rgb BLUE_COLOR fs solid 0.65 border lc rgb BLUE_COLOR notitle
+plot summary_file using ($0+0.82):6 with boxes lc rgb DARK_COLOR fs solid 1.0 border lc rgb DARK_COLOR notitle, \
+     summary_file using ($0+1.18):7 with boxes lc rgb BLUE_COLOR fs solid 1.0 border lc rgb BLUE_COLOR notitle
 
 unset title
 unset xlabel
@@ -83,13 +86,13 @@ unset ytics
 unset grid
 unset border
 set origin 0.09,0.005
-set size 0.82,0.11
+set size 0.82,0.12
 set xrange [0:1]
 set yrange [0:1]
 set boxwidth 0.12 absolute
-set key at graph 0.5,0.5 center horizontal maxrows 1 font LEGEND_FONT textcolor rgb DARK_COLOR samplen 3 spacing 1.2
-plot 1/0 with boxes lc rgb DARK_COLOR fs solid 0.9 title 'Our protocol', \
-     1/0 with boxes lc rgb BLUE_COLOR fs solid 0.65 title 'GossipSub'
+set key at graph 0.5,0.5 center horizontal maxrows 1 font LEGEND_FONT textcolor rgb DARK_COLOR samplen 2 spacing 1
+plot 1/0 with boxes lc rgb DARK_COLOR fs solid 1.0 title 'Our protocol', \
+     1/0 with boxes lc rgb BLUE_COLOR fs solid 1.0 title 'GossipSub'
 unset multiplot
 unset output
 print sprintf('Wrote %s and %s',latency_output,hops_output)

@@ -1,6 +1,8 @@
 # Shared figure size and typography, following Middleware2024/figs/global.gpi.
 ONE_X = 7
 ONE_Y = 2.11
+TWO_X = 3.42
+TWO_Y = ONE_Y
 FIG_FONT = ',8'
 TITLE_FONT = ',8'
 AXIS_FONT = ',8'
